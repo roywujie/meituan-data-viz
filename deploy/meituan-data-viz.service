@@ -1,0 +1,35 @@
+# ==========================================
+# Systemd 服务文件
+# 使用方法:
+# 1. 复制此文件到 /etc/systemd/system/meituan-data-viz.service
+# 2. 重新加载配置: systemctl daemon-reload
+# 3. 启用并启动服务: systemctl enable --now meituan-data-viz
+# ==========================================
+
+[Unit]
+Description=美团智能透视分析工具
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/meituan-data-viz
+Environment="NODE_ENV=production"
+Environment="PORT=8080"
+Environment="HOST=0.0.0.0"
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# 安全设置
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/meituan-data-viz/backend/uploads /opt/meituan-data-viz/backend/db.json
+
+[Install]
+WantedBy=multi-user.target
