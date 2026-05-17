@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智能透视分析 - VTable版</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+  <script src="libs/xlsx.full.min.js"></script>
+  <script src="libs/echarts.min.js"></script>
+  <script src="libs/vtable.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 14px; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #f8fafc 100%); color: #1e293b; min-height: 100vh; }
+    .app { display: flex; flex-direction: column; min-height: 100vh; }
+    .header { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); padding: 14px 24px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid rgba(0,0,0,0.1); box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+    .header-icon { font-size: 28px; }
+    .header h1 { font-size: 17px; font-weight: 700; color: white; letter-spacing: 0.8px; }
+    .header-sub { font-size: 11px; color: #bfdbfe; margin-top: 2px; }
+    .header-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+    .upload-btn { display: flex; align-items: center; gap: 8px; padding: 9px 18px; background: rgba(255,255,255,0.2); color: white; border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(10px); }
+    .upload-btn:hover { background: rgba(255,255,255,0.3); border-color: rgba(255,255,255,0.4); transform: translateY(-1px); }
+    .upload-btn input[type="file"] { display: none; }
+    .file-info { color: #3b82f6; font-size: 12px; }
+    .main-container { display: flex; flex-direction: column; flex: 1; height: calc(100vh - 74px); overflow: hidden; }
+    .workspace { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .config-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 14px; background: #f1f5f9; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .drop-zone { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 12px; min-height: 75px; display: flex; flex-direction: column; gap: 8px; background: white; }
+    .drop-zone.drag-over { border-color: #3b82f6; background: #eff6ff; }
+    .drop-zone-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .drop-items { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
+    .drop-item { display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: linear-gradient(135deg, #dbeafe, #eff6ff); color: #2563eb; border: 1px solid #93c5fd; border-radius: 20px; font-size: 11px; font-weight: 600; cursor: grab; user-select: none; }
+    .drop-item.dragging { opacity: 0.5; }
+    .drop-item-icon { font-size: 13px; }
+    .drop-item-remove { cursor: pointer; font-size: 14px; line-height: 1; color: #64748b; margin-left: 4px; }
+    .drop-item-remove:hover { color: #ef4444; }
+    .fields-horizontal { padding: 12px 14px; background: #f8fafc; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .fields-horizontal-title { font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 10px; display: block; }
+    .fields-horizontal-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .fields-horizontal .field-tag { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: white; color: #3b82f6; border: 1px solid #cbd5e1; border-radius: 18px; font-size: 11px; font-weight: 500; cursor: grab; }
+    .fields-horizontal .field-tag:hover { border-color: #3b82f6; background: #eff6ff; }
+    .fields-horizontal .field-type-btn { font-size: 9px; padding: 2px 6px; border-radius: 8px; border: 1px solid #93c5fd; background: #eff6ff; color: #3b82f6; cursor: pointer; margin-left: 4px; }
+    .fields-horizontal .field-type-btn:hover { background: #dbeafe; }
+    .filters-bar { padding: 12px 14px; background: #f8fafc; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .filters-title { font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 10px; text-transform: uppercase; }
+    .filters-list { display: flex; flex-wrap: wrap; gap: 10px; }
+    .filter-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; min-width: 230px; }
+    .filter-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .filter-card-name { font-size: 12px; font-weight: 600; color: #1e293b; }
+    .filter-card-remove { cursor: pointer; color: #64748b; font-size: 15px; }
+    .filter-card-remove:hover { color: #ef4444; }
+    .filter-options { display: flex; flex-wrap: wrap; gap: 5px; max-height: 130px; overflow-y: auto; }
+    .filter-option { padding: 4px 12px; font-size: 11px; border-radius: 20px; cursor: pointer; background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+    .filter-option.selected { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; border-color: #3b82f6; }
+    .filter-range { display: flex; gap: 8px; align-items: center; }
+    .filter-range input { width: 100px; padding: 7px 10px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; color: #1e293b; }
+    .sort-bar { padding: 12px 14px; background: #fef9c3; border-bottom: 1px solid #fde68a; display: flex; gap: 14px; align-items: center; }
+    .sort-label { font-size: 11px; font-weight: 700; color: #92400e; text-transform: uppercase; }
+    .sort-select { padding: 7px 12px; font-size: 12px; border: 1px solid #f59e0b; border-radius: 8px; background: white; color: #92400e; cursor: pointer; }
+    .sort-direction { display: flex; gap: 5px; }
+    .sort-dir-btn { padding: 7px 14px; font-size: 11px; border: 1px solid #f59e0b; border-radius: 8px; background: white; color: #92400e; cursor: pointer; }
+    .sort-dir-btn.active { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border-color: #f59e0b; }
+    .matrix-container { flex: 1; padding: 14px; display: flex; flex-direction: column; overflow: hidden; }
+    .matrix-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding: 12px 14px; background: white; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .matrix-title { font-size: 14px; font-weight: 700; color: #1e293b; }
+    .matrix-actions { display: flex; gap: 8px; }
+    .btn-action { padding: 7px 14px; border-radius: 8px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; }
+    .btn-action:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: white; border-color: #3b82f6; }
+    .btn-primary:hover { background: linear-gradient(135deg, #1d4ed8, #1e40af); }
+    .vtable-wrapper { flex: 1; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .matrix-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .data-matrix-section { margin-bottom: 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.05); overflow: hidden; }
+    .data-matrix-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+    .data-matrix-title { font-size: 12px; font-weight: 700; color: #1e293b; }
+    .data-matrix-info { font-size: 11px; color: #64748b; }
+    .data-matrix-table { max-height: 300px; overflow: auto; }
+    .chart-panel { border: 1px solid #a7f3d0; border-radius: 14px; padding: 18px; margin-top: 14px; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .chart-panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; }
+    .chart-panel-title { font-size: 14px; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 8px; }
+    .chart-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .chart-control-group { display: flex; gap: 6px; align-items: center; }
+    .chart-control-label { font-size: 11px; color: #64748b; }
+    .chart-title-input { padding: 5px 10px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 8px; width: 160px; background: white; color: #1e293b; }
+    .chart-type-btn { padding: 5px 12px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #475569; cursor: pointer; }
+    .chart-type-btn:hover { background: #f1f5f9; }
+    .chart-type-btn.active { background: linear-gradient(135deg, #059669, #047857); color: white; border-color: #10b981; }
+    .chart-color-picker { width: 30px; height: 30px; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; padding: 0; }
+    .chart-toggle { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #64748b; cursor: pointer; }
+    .chart-toggle input { cursor: pointer; accent-color: #10b981; }
+    .chart-config-row { display: flex; gap: 18px; margin-bottom: 14px; flex-wrap: wrap; }
+    .chart-series-config { display: flex; gap: 10px; padding: 10px; background: #f8fafc; border-radius: 10px; align-items: center; border: 1px solid #e2e8f0; }
+    .chart-series-name { font-size: 11px; font-weight: 600; color: #1e293b; min-width: 90px; }
+    .chart-series-type { padding: 5px 10px; font-size: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; color: #475569; cursor: pointer; }
+    .chart-series-axis { padding: 5px 10px; font-size: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; color: #475569; cursor: pointer; }
+    .chart-series-color { width: 26px; height: 26px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; padding: 0; }
+    .chart-container { height: 400px; border: 1px solid #e2e8f0; border-radius: 12px; margin-top: 14px; background: white; }
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); }
+    .modal-overlay.show { display: flex; }
+    .modal-container { background: white; border-radius: 16px; width: 90%; max-width: 1200px; max-height: 90%; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.2); border: 1px solid #e2e8f0; }
+    .modal-header { padding: 18px 22px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; background: #f8fafc; }
+    .modal-title { font-size: 17px; font-weight: 700; color: #1e293b; }
+    .modal-close { width: 34px; height: 34px; border-radius: 10px; border: 1px solid #cbd5e1; background: white; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #64748b; }
+    .modal-close:hover { background: #f1f5f9; color: #475569; }
+    .modal-body { padding: 22px; flex: 1; overflow: auto; }
+    .progress-container { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; }
+    .progress-bar { height: 4px; background: #e2e8f0; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #60a5fa); width: 0%; transition: width 0.3s ease; }
+    .progress-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; z-index: 9998; backdrop-filter: blur(4px); }
+    .progress-modal { background: white; border-radius: 16px; padding: 28px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.2); min-width: 300px; border: 1px solid #e2e8f0; }
+    .progress-icon { font-size: 44px; margin-bottom: 14px; }
+    .progress-text { font-size: 14px; color: #1e293b; font-weight: 600; margin-bottom: 10px; }
+    .progress-sub { font-size: 11px; color: #64748b; }
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(100px); background: white; color: #1e293b; padding: 14px 28px; border-radius: 12px; font-size: 13px; font-weight: 600; z-index: 10000; transition: transform 0.3s ease; max-width: 85vw; text-align: center; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+    #toast.error { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    #toast.success { background: #d1fae5; border-color: #6ee7b7; color: #065f46; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <span class="header-icon">📊</span>
+    <div>
+      <h1>智能透视分析</h1>
+      <div class="header-sub">Tableau风格 - VTable引擎</div>
+    </div>
+    <div class="header-right">
+      <button class="upload-btn" onclick="showSchemeModal()" style="margin-right:8px;">💾 方案管理</button>
+      <label class="upload-btn">📂 导入Excel<input type="file" id="fileInput" accept=".xlsx,.xls,.csv"></label>
+      <span class="file-info" id="fileInfo">请选择文件</span>
+    </div>
+  </div>
+  <div class="main-container">
+    <div class="workspace">
+      <div class="fields-horizontal" id="fieldsHorizontal" style="display: none;">
+        <span class="fields-horizontal-title">📋 字段:</span>
+        <div class="fields-horizontal-list" id="fieldsHorizontalList"></div>
+      </div>
+      <div class="config-bar">
+        <div class="drop-zone" id="filterZone" ondrop="handleDropOnZone(event, 'filter')" ondragover="handleDropZoneDragOver(event)" ondragleave="handleDropZoneDragLeave(event)">
+          <div class="drop-zone-title">🔍 筛选器</div>
+          <div class="drop-items" id="filterItems"></div>
+        </div>
+        <div class="drop-zone" id="rowZone" ondrop="handleDropOnZone(event, 'row')" ondragover="handleDropZoneDragOver(event)" ondragleave="handleDropZoneDragLeave(event)">
+          <div class="drop-zone-title">📏 行</div>
+          <div class="drop-items" id="rowItems"></div>
+        </div>
+        <div class="drop-zone" id="colZone" ondrop="handleDropOnZone(event, 'col')" ondragover="handleDropZoneDragOver(event)" ondragleave="handleDropZoneDragLeave(event)">
+          <div class="drop-zone-title">📐 列</div>
+          <div class="drop-items" id="colItems"></div>
+        </div>
+        <div class="drop-zone" id="valueZone" ondrop="handleDropOnZone(event, 'value')" ondragover="handleDropZoneDragOver(event)" ondragleave="handleDropZoneDragLeave(event)">
+          <div class="drop-zone-title">📊 值 (Σ)</div>
+          <div class="drop-items" id="valueItems"></div>
+        </div>
+      </div>
+      <div class="filters-bar" id="filtersBar" style="display: none;">
+        <div class="filters-title" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;" onclick="toggleFiltersBar()">
+          <span>筛选条件</span>
+          <span id="filtersToggleIcon">▼</span>
+        </div>
+        <div class="filters-list" id="filtersList"></div>
+      </div>
+      <div class="sort-bar" id="sortBar" style="display: none;">
+        <span class="sort-label">🔽 排序:</span>
+        <select class="sort-select" id="sortField" onchange="updateSort()">
+          <option value="">默认顺序</option>
+        </select>
+        <div class="sort-direction">
+          <button class="sort-dir-btn active" id="sortAsc" onclick="setSortDirection('asc')">⬆ 升序</button>
+          <button class="sort-dir-btn" id="sortDesc" onclick="setSortDirection('desc')">⬇ 降序</button>
+        </div>
+      </div>
+      <div class="matrix-container">
+        <div class="matrix-header" style="cursor:pointer;" onclick="toggleMatrixPanel()">
+          <div class="matrix-title" id="matrixTitle" style="display:flex;align-items:center;gap:8px;">
+            <span id="matrixToggleIcon">▼</span>
+            <span>📊 数据透视表</span>
+          </div>
+          <div class="matrix-actions">
+            <button class="btn-action" onclick="event.stopPropagation(); refreshMatrix()">🔄 刷新</button>
+            <button class="btn-action btn-primary" onclick="event.stopPropagation(); renderChart()">📈 生成图表</button>
+          </div>
+        </div>
+        <div class="matrix-content" id="matrixContent">
+          <div class="data-matrix-section" id="dataMatrixSection" style="display:none;">
+            <div class="data-matrix-header">
+              <span class="data-matrix-title">📋 数据矩阵</span>
+              <span class="data-matrix-info" id="dataMatrixInfo"></span>
+            </div>
+            <div class="data-matrix-table" id="dataMatrixTable"></div>
+          </div>
+          <div class="vtable-wrapper" id="vtableWrapper">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#9ca3af;">
+              <div style="font-size:48px;margin-bottom:16px;">📊</div>
+              <div style="font-size:13px;">拖放字段到上方区域开始分析</div>
+            </div>
+          </div>
+        </div>
+        <div class="chart-panel" id="chartPanel" style="display: none;">
+          <div class="chart-panel-header">
+            <div class="chart-panel-title">📈 图表配置</div>
+            <div class="chart-controls">
+              <div class="chart-control-group">
+                <span class="chart-control-label">标题:</span>
+                <input type="text" id="chartTitle" class="chart-title-input" placeholder="输入图表标题" onchange="renderChart()">
+              </div>
+              <div class="chart-control-group">
+                <span class="chart-control-label">类型:</span>
+                <button class="chart-type-btn active" data-type="line" onclick="setChartType('line')">折线</button>
+                <button class="chart-type-btn" data-type="bar" onclick="setChartType('bar')">柱状</button>
+                <button class="chart-type-btn" data-type="area" onclick="setChartType('area')">面积</button>
+                <button class="chart-type-btn" data-type="scatter" onclick="setChartType('scatter')">散点</button>
+                <button class="chart-type-btn" data-type="pie" onclick="setChartType('pie')">饼图</button>
+              </div>
+              <div class="chart-control-group">
+                <label class="chart-toggle"><input type="checkbox" id="showLegend" checked onchange="renderChart()"> 图例</label>
+                <label class="chart-toggle"><input type="checkbox" id="showLabel" checked onchange="renderChart()"> 标签</label>
+                <label class="chart-toggle"><input type="checkbox" id="showAverage" onchange="renderChart()"> 均值线</label>
+              </div>
+              <div class="chart-control-group">
+                <span class="chart-control-label">导出:</span>
+                <button class="btn-action" onclick="exportChart()">📥 图片</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart-config-row" id="seriesConfig"></div>
+          <div class="chart-container" id="chartContainer"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="progress-container" id="progressContainer" style="display: none;">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-overlay">
+      <div class="progress-modal">
+        <div class="progress-icon">⏳</div>
+        <div class="progress-text" id="progressText">正在处理...</div>
+        <div class="progress-sub" id="progressSub">请稍候</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="schemeModal">
+  <div class="modal-container" style="max-width:500px;">
+    <div class="modal-header">
+      <span class="modal-title">方案管理</span>
+      <span class="modal-close" onclick="closeSchemeModal()">×</span>
+    </div>
+    <div class="modal-body">
+      <div style="margin-bottom:16px;">
+        <button class="btn-action btn-primary" onclick="saveCurrentScheme()" style="width:100%;">💾 保存当前方案</button>
+      </div>
+      <div style="margin-bottom:8px;font-size:12px;font-weight:bold;color:#374151;">历史方案:</div>
+      <div id="schemeList" style="max-height:300px;overflow:auto;"></div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+const API_BASE = 'http://localhost:8080';
+let rawData = [], headers = [], fieldTypes = {};
+let rowFields = [], colFields = [], valueFields = [], activeFilters = {};
+let matrixData = null, vtableInstance = null, chartInstance = null;
+let currentChartType = 'line', sortField = '', sortDirection = 'asc';
+let seriesConfig = [];
+
+const CHART_COLORS = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#64748b'];
+
+function initApp() { document.getElementById('fileInput').addEventListener('change', handleFileSelect); }
+function decodeCSV(uint8Array) {
+  const textDecoderUtf8 = new TextDecoder('utf-8');
+  let text = textDecoderUtf8.decode(uint8Array);
+  
+  if (hasInvalidUtf8(text)) {
+    try {
+      const gbkDecoder = new TextDecoder('GBK');
+      text = gbkDecoder.decode(uint8Array);
+    } catch (e) {
+      try {
+        const gb2312Decoder = new TextDecoder('GB2312');
+        text = gb2312Decoder.decode(uint8Array);
+      } catch (e2) {
+      }
+    }
+  }
+  
+  return text;
+}
+
+function hasInvalidUtf8(text) {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 65533) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('fileInfo').textContent = file.name;
+  parseExcelFile(file);
+}
+
+async function parseExcelFile(file) {
+  showProgress('正在读取文件...', '请稍候', 10);
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    showProgress('正在解析文件...', '', 30);
+    const data = new Uint8Array(arrayBuffer);
+    
+    const isCSV = file.name.toLowerCase().endsWith('.csv');
+    
+    let workbook;
+    if (isCSV) {
+      const csvText = decodeCSV(data);
+      workbook = XLSX.read(csvText, { type: 'string' });
+    } else {
+      workbook = XLSX.read(data, { type: 'array' });
+    }
+    
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const raw = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+    if (!raw || raw.length === 0) throw new Error('Excel文件为空');
+    headers = (raw[0] || []).map((h, idx) => h || `列${idx + 1}`);
+    rawData = [];
+    const total = raw.length - 1;
+    for (let i = 1; i < raw.length; i++) {
+      const row = raw[i] || [];
+      const obj = {};
+      headers.forEach((h, idx) => obj[h] = row[idx] !== undefined ? row[idx] : '');
+      rawData.push(obj);
+      if (i % 1000 === 0) {
+        const progress = 30 + Math.round((i / total) * 60);
+        showProgress('正在处理数据...', `${i}/${total}`, progress);
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    showProgress('分析字段类型...', '', 95);
+    detectFieldTypes();
+    renderFieldsHorizontal();
+    hideProgress();
+    toast('✅ 数据加载成功', 'success');
+  } catch (err) {
+    hideProgress();
+    toast('❌ 解析失败: ' + err.message, 'error');
+  }
+}
+
+function detectFieldTypes() {
+  headers.forEach(field => {
+    const sample = rawData.filter(r => r[field] != null && r[field] !== '').slice(0, 30);
+    if (sample.length === 0) { fieldTypes[field] = 'text'; return; }
+    const isDate = sample.some(v => {
+      const s = String(v);
+      return /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(s) || /^\d{1,2}[-/]\d{1,2}[-/]\d{4}$/.test(s) || /^\d{8}$/.test(s);
+    });
+    if (isDate) { fieldTypes[field] = 'date'; return; }
+    const isNumber = sample.every(v => !isNaN(parseFloat(v)) && isFinite(v));
+    if (isNumber) { fieldTypes[field] = 'number'; return; }
+    fieldTypes[field] = 'text';
+  });
+}
+
+function getFieldIcon(type) { return type === 'date' ? '📅' : type === 'number' ? '🔢' : '📝'; }
+function getFieldTypeName(type) { return type === 'date' ? '日期' : type === 'number' ? '数值' : '文本'; }
+
+function renderFieldsHorizontal() {
+  const container = document.getElementById('fieldsHorizontal');
+  const list = document.getElementById('fieldsHorizontalList');
+  if (headers.length === 0) { container.style.display = 'none'; return; }
+  container.style.display = 'flex';
+  list.innerHTML = headers.map(field => `
+    <div class="field-tag" draggable="true" ondragstart="handleFieldDrag(event, '${field}')" ondragend="handleFieldDragEnd(event)">
+      <span style="margin-right:4px">${getFieldIcon(fieldTypes[field])}</span>
+      <span style="margin-right:8px">${field}</span>
+      <span class="field-type-btn" onclick="toggleFieldType(event, '${field}')" title="切换类型">${getFieldTypeName(fieldTypes[field])}</span>
+    </div>
+  `).join('');
+}
+
+function toggleFieldType(e, field) {
+  e.stopPropagation();
+  const types = ['text', 'number', 'date'];
+  const currentIdx = types.indexOf(fieldTypes[field]);
+  fieldTypes[field] = types[(currentIdx + 1) % types.length];
+  renderFieldsHorizontal();
+  updateDropZones();
+}
+
+let draggedField = null, draggedFromZone = null, draggedIndex = null;
+
+function handleFieldDrag(e, field) {
+  draggedField = field;
+  draggedFromZone = 'fieldList';
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function handleFieldDragEnd(e) { e.currentTarget.classList.remove('dragging'); draggedField = null; draggedFromZone = null; draggedIndex = null; }
+
+function handleDropItemDrag(e, type, field, index) {
+  draggedField = field;
+  draggedFromZone = type;
+  draggedIndex = index;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function handleDropItemDragEnd(e) { e.currentTarget.classList.remove('dragging'); draggedField = null; draggedFromZone = null; draggedIndex = null; }
+
+function handleDropZoneDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+function handleDropZoneDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+
+function handleDropOnZone(e, zone) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (!draggedField) return;
+  if (draggedFromZone === 'fieldList') {
+    if (zone === 'filter') {
+      addFilter(draggedField);
+    } else {
+      if (!rowFields.includes(draggedField) && !colFields.includes(draggedField) && !valueFields.includes(draggedField)) {
+        if (zone === 'row') rowFields.push(draggedField);
+        else if (zone === 'col') colFields.push(draggedField);
+        else if (zone === 'value') valueFields.push(draggedField);
+      }
+    }
+  } else if (draggedFromZone !== zone) {
+    if (zone === 'filter') {
+      addFilter(draggedField);
+    } else {
+      if (!rowFields.includes(draggedField) && !colFields.includes(draggedField) && !valueFields.includes(draggedField)) {
+        if (zone === 'row') rowFields.push(draggedField);
+        else if (zone === 'col') colFields.push(draggedField);
+        else if (zone === 'value') valueFields.push(draggedField);
+      }
+    }
+  }
+  updateDropZones();
+  renderFiltersBar();
+  renderFieldsHorizontal();
+  if (rowFields.length + colFields.length + valueFields.length > 0) refreshMatrix();
+}
+
+function handleDropOnItem(e, targetType, targetIndex) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!draggedField || draggedFromZone !== targetType || draggedIndex === null || draggedIndex === targetIndex) return;
+  let arr = targetType === 'row' ? rowFields : targetType === 'col' ? colFields : targetType === 'value' ? valueFields : null;
+  if (!arr) return;
+  const [item] = arr.splice(draggedIndex, 1);
+  arr.splice(targetIndex, 0, item);
+  updateDropZones();
+  renderFiltersBar();
+  if (rowFields.length + colFields.length + valueFields.length > 0) refreshMatrix();
+}
+
+function removeFieldFromAllZones(field) {
+  let idx = rowFields.indexOf(field); if (idx >= 0) rowFields.splice(idx, 1);
+  idx = colFields.indexOf(field); if (idx >= 0) colFields.splice(idx, 1);
+  idx = valueFields.indexOf(field); if (idx >= 0) valueFields.splice(idx, 1);
+  delete activeFilters[field];
+}
+
+function updateDropZones() {
+  renderDropItems('rowItems', rowFields, 'row');
+  renderDropItems('colItems', colFields, 'col');
+  renderDropItems('valueItems', valueFields, 'value');
+  renderDropItems('filterItems', Object.keys(activeFilters), 'filter');
+}
+
+function renderDropItems(elId, fields, type) {
+  const el = document.getElementById(elId);
+  el.innerHTML = fields.map((f, idx) => `
+    <div class="drop-item" draggable="true" ondragstart="handleDropItemDrag(event, '${type}', '${f}', ${idx})" ondragend="handleDropItemDragEnd(event)" ondragover="event.preventDefault()" ondrop="handleDropOnItem(event, '${type}', ${idx})">
+      <span class="drop-item-icon">${getFieldIcon(fieldTypes[f])}</span>
+      <span class="drop-item-name">${f}</span>
+      <span class="drop-item-remove" onclick="removeDropItem('${type}', ${idx})">×</span>
+    </div>
+  `).join('');
+}
+
+function removeDropItem(type, idx) {
+  if (type === 'row') rowFields.splice(idx, 1);
+  else if (type === 'col') colFields.splice(idx, 1);
+  else if (type === 'value') valueFields.splice(idx, 1);
+  else if (type === 'filter') { const field = Object.keys(activeFilters)[idx]; delete activeFilters[field]; }
+  updateDropZones();
+  renderFiltersBar();
+  renderFieldsHorizontal();
+  if (rowFields.length + colFields.length + valueFields.length > 0) refreshMatrix();
+}
+
+function addFilter(field) {
+  let filterKey = field;
+  let counter = 1;
+  while (activeFilters[filterKey]) {
+    filterKey = `${field}_${counter}`;
+    counter++;
+  }
+  const uniqueValues = [...new Set(rawData.map(r => r[field]).filter(v => v != null && v !== ''))].sort();
+  activeFilters[filterKey] = { field: field, type: fieldTypes[field], values: [], min: null, max: null, allValues: uniqueValues };
+  if (fieldTypes[field] === 'number') {
+    const nums = rawData.map(r => parseFloat(r[field])).filter(v => !isNaN(v) && isFinite(v));
+    activeFilters[filterKey].min = nums.length ? Math.min(...nums) : 0;
+    activeFilters[filterKey].max = nums.length ? Math.max(...nums) : 100;
+  }
+}
+
+function renderFiltersBar() {
+  const bar = document.getElementById('filtersBar');
+  const list = document.getElementById('filtersList');
+  if (Object.keys(activeFilters).length === 0) { bar.style.display = 'none'; return; }
+  bar.style.display = 'block';
+  let html = '';
+  Object.keys(activeFilters).forEach(key => {
+    const filter = activeFilters[key];
+    const displayName = filter.field;
+    if (filter.type === 'number') {
+      html += `<div class="filter-card">
+        <div class="filter-card-header"><span class="filter-card-name">${getFieldIcon(filter.type)} ${displayName}</span><span class="filter-card-remove" onclick="removeFilter('${key}')">×</span></div>
+        <div style="font-size:10px;color:#9ca3af;margin-bottom:6px;">请设置范围</div>
+        <div class="filter-range"><input type="number" value="${filter.min}" onchange="updateFilterRange('${key}', 'min', this.value)"><span>至</span><input type="number" value="${filter.max}" onchange="updateFilterRange('${key}', 'max', this.value)"></div>
+      </div>`;
+    } else {
+      html += `<div class="filter-card">
+        <div class="filter-card-header"><span class="filter-card-name">${getFieldIcon(filter.type)} ${displayName}</span><span class="filter-card-remove" onclick="removeFilter('${key}')">×</span></div>
+        <div style="font-size:10px;color:#9ca3af;margin-bottom:6px;">请选择值（多选）</div>
+        <div class="filter-options">${filter.allValues.map(v => `<div class="filter-option ${filter.values.includes(v) ? 'selected' : ''}" onclick="toggleFilterValue('${key}', '${String(v).replace(/'/g, "\\'")}')">${v}</div>`).join('')}</div>
+      </div>`;
+    }
+  });
+  list.innerHTML = html;
+}
+
+function removeFilter(field) { delete activeFilters[field]; updateDropZones(); renderFiltersBar(); if (rowFields.length + colFields.length + valueFields.length > 0) refreshMatrix(); }
+function toggleFilterValue(field, value) { const filter = activeFilters[field]; const idx = filter.values.indexOf(value); if (idx >= 0) filter.values.splice(idx, 1); else filter.values.push(value); renderFiltersBar(); refreshMatrix(); }
+function updateFilterRange(field, key, value) { activeFilters[field][key] = value ? parseFloat(value) : null; refreshMatrix(); }
+
+function getFilteredData() {
+  return rawData.filter(row => {
+    for (const key in activeFilters) {
+      const filter = activeFilters[key];
+      const field = filter.field;
+      const val = row[field];
+      if (filter.type === 'number') {
+        const num = parseFloat(val);
+        if (isNaN(num)) return false;
+        if (filter.min !== null && num < filter.min) return false;
+        if (filter.max !== null && num > filter.max) return false;
+      } else { if (filter.values.length > 0 && !filter.values.includes(val)) return false; }
+    }
+    return true;
+  });
+}
+
+function refreshMatrix() {
+  if (valueFields.length === 0) {
+    document.getElementById('vtableWrapper').innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#9ca3af;"><div style="font-size:48px;margin-bottom:16px;">📊</div><div style="font-size:13px;">请拖放数值字段到「值」区域</div></div>`;
+    document.getElementById('chartPanel').style.display = 'none';
+    document.getElementById('sortBar').style.display = 'none';
+    return;
+  }
+  const filtered = getFilteredData();
+  if (filtered.length === 0) {
+    document.getElementById('vtableWrapper').innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#9ca3af;"><div style="font-size:48px;margin-bottom:16px;">📭</div><div style="font-size:13px;">筛选后无数据</div></div>`;
+    document.getElementById('chartPanel').style.display = 'none';
+    document.getElementById('sortBar').style.display = 'none';
+    return;
+  }
+  matrixData = buildMatrix(filtered);
+  if (sortField) applySort(matrixData);
+  renderVTable(matrixData);
+  renderDataMatrixTable(matrixData);
+  renderSortOptions();
+  document.getElementById('chartPanel').style.display = 'block';
+  document.getElementById('sortBar').style.display = 'flex';
+  initSeriesConfig();
+  renderChart();
+}
+
+function buildMatrix(data) {
+  const rowKey = row => rowFields.map(f => String(row[f] ?? '')).join('|');
+  const colKey = row => colFields.map(f => String(row[f] ?? '')).join('|');
+  const rowValues = {}, colValues = {}, dataMap = {};
+  data.forEach(row => {
+    const rk = rowKey(row), ck = colKey(row);
+    if (!rowValues[rk]) rowValues[rk] = rowFields.map(f => row[f]);
+    if (!colValues[ck]) colValues[ck] = colFields.map(f => row[f]);
+    if (!dataMap[rk]) dataMap[rk] = {};
+    if (!dataMap[rk][ck]) dataMap[rk][ck] = {};
+    valueFields.forEach(vf => {
+      if (!dataMap[rk][ck][vf]) dataMap[rk][ck][vf] = 0;
+      const v = parseFloat(row[vf]) || 0;
+      dataMap[rk][ck][vf] += v;
+    });
+  });
+  const rowList = Object.keys(rowValues).sort();
+  const colList = Object.keys(colValues).sort();
+  return { rowFields, colFields, valueFields, rowKeys: rowList, colKeys: colList, rows: rowList.map(rk => rowValues[rk]), cols: colList.map(ck => colValues[ck]), dataMap };
+}
+
+function applySort(matrix) {
+  if (!sortField) return;
+  const sortIdx = rowFields.indexOf(sortField);
+  if (sortIdx >= 0) {
+    matrix.rows.sort((a, b) => {
+      const va = String(a[sortIdx]), vb = String(b[sortIdx]);
+      const na = parseFloat(va), nb = parseFloat(vb);
+      if (!isNaN(na) && !isNaN(nb)) return sortDirection === 'asc' ? na - nb : nb - na;
+      return sortDirection === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+    });
+    matrix.rowKeys = matrix.rows.map(r => r.join('|'));
+  } else {
+    const sortVfIdx = valueFields.indexOf(sortField);
+    if (sortVfIdx >= 0) {
+      const totals = {};
+      matrix.rowKeys.forEach(rk => {
+        let total = 0;
+        matrix.colKeys.forEach(ck => { total += matrix.dataMap[rk]?.[ck]?.[sortField] || 0; });
+        totals[rk] = total;
+      });
+      matrix.rows.sort((a, b) => {
+        const rkA = a.join('|'), rkB = b.join('|');
+        const va = totals[rkA] || 0, vb = totals[rkB] || 0;
+        return sortDirection === 'asc' ? va - vb : vb - va;
+      });
+      matrix.rowKeys = matrix.rows.map(r => r.join('|'));
+    }
+  }
+}
+
+function renderSortOptions() {
+  const select = document.getElementById('sortField');
+  const allFields = [...rowFields, ...valueFields];
+  select.innerHTML = '<option value="">默认顺序</option>' + allFields.map(f => `<option value="${f}">${f}</option>`).join('');
+  if (allFields.includes(sortField)) select.value = sortField;
+}
+
+function updateSort() { sortField = document.getElementById('sortField').value; if (matrixData) { applySort(matrixData); renderVTable(matrixData); renderDataMatrixTable(matrixData); renderChart(); } }
+function setSortDirection(dir) { sortDirection = dir; document.getElementById('sortAsc').classList.toggle('active', dir === 'asc'); document.getElementById('sortDesc').classList.toggle('active', dir === 'desc'); if (matrixData) { applySort(matrixData); renderVTable(matrixData); renderDataMatrixTable(matrixData); renderChart(); } }
+
+function renderVTable(matrix) {
+  const wrapper = document.getElementById('vtableWrapper');
+  wrapper.innerHTML = '<div id="vtableDom" style="width:100%;height:100%;"></div>';
+  const option = buildPivotTableOption(matrix);
+  if (vtableInstance) vtableInstance.dispose();
+  vtableInstance = new VTable.PivotTable(document.getElementById('vtableDom'), option);
+}
+
+function renderDataMatrixTable(matrix) {
+  const section = document.getElementById('dataMatrixSection');
+  const tableContainer = document.getElementById('dataMatrixTable');
+  const info = document.getElementById('dataMatrixInfo');
+  
+  if (!matrix) {
+    section.style.display = 'none';
+    return;
+  }
+  
+  section.style.display = 'block';
+  
+  const records = [];
+  if (matrix.colFields.length > 0) {
+    matrix.rows.forEach((rowVals, rowIdx) => {
+      const rk = matrix.rowKeys[rowIdx];
+      matrix.cols.forEach((colVals, colIdx) => {
+        const ck = matrix.colKeys[colIdx];
+        const rec = {};
+        matrix.rowFields.forEach((field, i) => rec[field] = rowVals[i]);
+        matrix.colFields.forEach((field, i) => rec[field] = colVals[i]);
+        matrix.valueFields.forEach(vf => rec[vf] = matrix.dataMap[rk]?.[ck]?.[vf] || 0);
+        records.push(rec);
+      });
+    });
+  } else {
+    matrix.rows.forEach((rowVals, rowIdx) => {
+      const rk = matrix.rowKeys[rowIdx];
+      const rec = {};
+      matrix.rowFields.forEach((field, i) => rec[field] = rowVals[i]);
+      matrix.valueFields.forEach(vf => rec[vf] = matrix.dataMap[rk]?.['']?.[vf] || 0);
+      records.push(rec);
+    });
+  }
+  
+  if (records.length === 0) {
+    section.style.display = 'none';
+    return;
+  }
+  
+  info.textContent = `共 ${records.length} 条数据`;
+  
+  const allFields = [...matrix.rowFields, ...matrix.colFields, ...matrix.valueFields];
+  const columns = allFields.map(field => ({
+    field,
+    title: field,
+    width: 140
+  }));
+  
+  if (window.dataMatrixVTable) {
+    window.dataMatrixVTable.dispose();
+  }
+  
+  tableContainer.innerHTML = '<div id="dataMatrixVTableDom" style="width:100%;"></div>';
+  
+  const option = {
+    records,
+    columns,
+    widthMode: 'standard',
+    heightMode: 'standard',
+    height: Math.min(350, 32 + records.length * 32),
+    theme: VTable.themes.DEFAULT.extends({
+      headerStyle: { bgColor: '#eff6ff', color: '#1e40af', fontSize: 12, fontWeight: 'bold', borderColor: '#dbeafe' },
+      bodyStyle: { fontSize: 12, color: '#374151', borderColor: '#e5e7eb' },
+      frameStyle: { borderColor: '#e5e7eb' }
+    })
+  };
+  
+  const dom = document.getElementById('dataMatrixVTableDom');
+  dom.style.height = option.height + 'px';
+  window.dataMatrixVTable = new VTable.ListTable(dom, option);
+}
+
+
+function buildPivotTableOption(matrix) {
+  const rows = [], columns = [], indicators = [];
+  matrix.rowFields.forEach((field, idx) => rows.push({ dimensionKey: `row_${idx}`, title: field }));
+  matrix.colFields.forEach((field, idx) => columns.push({ dimensionKey: `col_${idx}`, title: field }));
+  matrix.valueFields.forEach(field => indicators.push({ indicatorKey: `ind_${field}`, title: field, width: 120, headerStyle: { bgColor: '#f3f4f6', color: '#374151', fontSize: 12, fontWeight: 'bold', borderColor: '#e5e7eb' }, style: { fontSize: 12, color: '#374151', borderColor: '#e5e7eb' } }));
+  const records = [];
+  matrix.rows.forEach((rowVals, rowIdx) => {
+    const rk = matrix.rowKeys[rowIdx];
+    if (matrix.cols.length > 0) {
+      matrix.cols.forEach((colVals, colIdx) => {
+        const ck = matrix.colKeys[colIdx], rec = {};
+        rowVals.forEach((v, idx) => rec[`row_${idx}`] = v);
+        colVals.forEach((v, idx) => rec[`col_${idx}`] = v);
+        matrix.valueFields.forEach(vf => rec[`ind_${vf}`] = formatNumber(matrix.dataMap[rk]?.[ck]?.[vf]));
+        records.push(rec);
+      });
+    } else {
+      const rec = {}; rowVals.forEach((v, idx) => rec[`row_${idx}`] = v);
+      matrix.valueFields.forEach(vf => rec[`ind_${vf}`] = formatNumber(matrix.dataMap[rk]?.['']?.[vf]));
+      records.push(rec);
+    }
+  });
+  if (records.length === 0 && matrix.rowFields.length === 0 && matrix.colFields.length === 0) {
+    matrix.rows.forEach((rowVals, rowIdx) => {
+      const rk = matrix.rowKeys[rowIdx], rec = { row_0: `行${rowIdx + 1}` };
+      matrix.valueFields.forEach(vf => rec[`ind_${vf}`] = formatNumber(matrix.dataMap[rk]?.['']?.[vf]));
+      records.push(rec);
+    });
+  }
+  const option = { records, rows, columns, indicators, corner: { titleOnDimension: 'row' }, dataConfig: { sortRules: [] }, widthMode: 'standard', heightMode: 'standard', columnWidth: 120, rowHeight: 32, theme: VTable.themes.DEFAULT.extends({ headerStyle: { bgColor: '#f3f4f6', color: '#374151', fontSize: 12, fontWeight: 'bold', borderColor: '#e5e7eb' }, bodyStyle: { fontSize: 12, color: '#374151', borderColor: '#e5e7eb' }, frameStyle: { borderColor: '#e5e7eb' }, rowHeaderStyle: { bgColor: '#f3f4f6', color: '#374151', fontSize: 12, fontWeight: 'bold', borderColor: '#e5e7eb' }, columnHeaderStyle: { bgColor: '#f3f4f6', color: '#374151', fontSize: 12, fontWeight: 'bold', borderColor: '#e5e7eb' }, cornerHeaderStyle: { bgColor: '#f3f4f6', color: '#374151', fontSize: 12, fontWeight: 'bold', borderColor: '#e5e7eb' } }) };
+  if (option.rows.length === 0) { option.rows = [{ dimensionKey: 'row_0', title: '汇总' }]; option.records.forEach(r => r.row_0 = '汇总'); }
+  if (option.columns.length === 0) { option.columns = [{ dimensionKey: 'col_0', title: '汇总' }]; option.records.forEach(r => r.col_0 = '汇总'); }
+  return option;
+}
+
+function formatNumber(num) { if (num === null || num === undefined || isNaN(num)) return ''; return num.toLocaleString('zh-CN', { maximumFractionDigits: 2 }); }
+
+function initSeriesConfig() {
+  seriesConfig = [];
+  if (matrixData && matrixData.rows.length > 0) {
+    matrixData.rows.forEach((row, idx) => {
+      seriesConfig.push({ 
+        rowName: row.join(' / '), 
+        type: currentChartType === 'pie' ? 'pie' : currentChartType, 
+        axis: 'left', 
+        color: CHART_COLORS[idx % CHART_COLORS.length] 
+      });
+    });
+  }
+  renderSeriesConfig();
+}
+
+function renderSeriesConfig() {
+  const container = document.getElementById('seriesConfig');
+  if (seriesConfig.length <= 1) { 
+    container.innerHTML = '<div style="font-size:11px;color:#6b7280;width:100%;margin-bottom:8px;">曲线颜色配置:</div>' + 
+      seriesConfig.map((s, idx) => `
+        <div class="chart-series-config">
+          <span class="chart-series-name">${s.rowName}</span>
+          <input type="color" class="chart-series-color" value="${s.color}" onchange="updateSeriesConfig(${idx}, 'color', this.value)">
+        </div>
+      `).join('');
+    return; 
+  }
+  container.innerHTML = '<div style="font-size:11px;color:#6b7280;width:100%;margin-bottom:8px;">曲线颜色配置:</div>' + seriesConfig.map((s, idx) => `
+    <div class="chart-series-config">
+      <span class="chart-series-name">${s.rowName}</span>
+      <select class="chart-series-type" onchange="updateSeriesConfig(${idx}, 'type', this.value)">
+        <option value="bar" ${s.type === 'bar' ? 'selected' : ''}>柱状</option>
+        <option value="line" ${s.type === 'line' ? 'selected' : ''}>折线</option>
+        <option value="area" ${s.type === 'area' ? 'selected' : ''}>面积</option>
+      </select>
+      <select class="chart-series-axis" onchange="updateSeriesConfig(${idx}, 'axis', this.value)">
+        <option value="left" ${s.axis === 'left' ? 'selected' : ''}>左轴</option>
+        <option value="right" ${s.axis === 'right' ? 'selected' : ''}>右轴</option>
+      </select>
+      <input type="color" class="chart-series-color" value="${s.color}" onchange="updateSeriesConfig(${idx}, 'color', this.value)">
+    </div>
+  `).join('');
+}
+
+function updateSeriesConfig(idx, key, value) { seriesConfig[idx][key] = value; renderChart(); }
+
+function setChartType(type) {
+  currentChartType = type;
+  document.querySelectorAll('.chart-type-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.type === type));
+  if (type === 'pie') {
+    seriesConfig.forEach(s => s.type = 'pie');
+  } else {
+    seriesConfig.forEach((s, idx) => { if (s.type === 'pie') s.type = idx === 0 ? type : 'line'; });
+  }
+  renderSeriesConfig();
+  renderChart();
+}
+
+function renderChart() {
+  if (!matrixData) return;
+  const container = document.getElementById('chartContainer');
+  if (!chartInstance) { chartInstance = echarts.init(container); window.addEventListener('resize', () => chartInstance.resize()); }
+  const showLegend = document.getElementById('showLegend').checked;
+  const showLabel = document.getElementById('showLabel').checked;
+  const showAverage = document.getElementById('showAverage').checked;
+  const option = buildChartOption(showLegend, showLabel, showAverage);
+  chartInstance.setOption(option, true);
+}
+
+function buildChartOption(showLegend, showLabel, showAverage) {
+  const chartTitle = document.getElementById('chartTitle')?.value || '数据透视图表';
+  const useColsForX = matrixData.colFields.length > 0;
+  const xAxisData = [], series = [], legendData = [];
+  
+  if (currentChartType === 'pie') {
+    const pieData = [];
+    if (useColsForX) {
+      matrixData.cols.forEach(col => {
+        matrixData.rows.forEach(row => {
+          matrixData.valueFields.forEach(vf => {
+            const rk = row.join('|'), ck = col.join('|');
+            const val = matrixData.dataMap[rk]?.[ck]?.[vf];
+            if (val) pieData.push({ name: [...row, ...col, vf].join(' / '), value: val });
+          });
+        });
+      });
+    } else {
+      matrixData.rows.forEach(row => {
+        matrixData.valueFields.forEach(vf => {
+          const rk = row.join('|');
+          const val = matrixData.dataMap[rk]?.['']?.[vf];
+          if (val) pieData.push({ name: [...row, vf].join(' / '), value: val });
+        });
+      });
+    }
+    return { title: { text: chartTitle, left: 'center' }, tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' }, legend: { show: showLegend, orient: 'vertical', left: 'left' }, series: [{ type: 'pie', radius: ['30%', '60%'], data: pieData.slice(0, 20), label: { show: showLabel, fontSize: 11 } }] };
+  }
+  
+  if (useColsForX) {
+    matrixData.cols.forEach(col => xAxisData.push(col.join(' / ')));
+    matrixData.rows.forEach((row, rowIdx) => {
+      const rk = row.join('|');
+      const rowName = row.join(' / ');
+      const config = seriesConfig[rowIdx] || { type: currentChartType, color: CHART_COLORS[rowIdx % CHART_COLORS.length], axis: 'left' };
+      
+      const seriesData = matrixData.cols.map(col => {
+        const ck = col.join('|');
+        return matrixData.dataMap[rk]?.[ck]?.[valueFields[0]] || 0;
+      });
+      
+      const serie = { 
+        name: rowName, 
+        type: config.type === 'area' ? 'line' : config.type, 
+        data: seriesData, 
+        yAxisIndex: config.axis === 'right' ? 1 : 0, 
+        itemStyle: { color: config.color }, 
+        lineStyle: { color: config.color, width: 2 }, 
+        areaStyle: config.type === 'area' ? { opacity: 0.3 } : undefined, 
+        smooth: true, 
+        label: { show: showLabel, fontSize: 10, position: 'top' } 
+      };
+      
+      if (showAverage) {
+        serie.markLine = { 
+          data: [{ type: 'average', name: '均值' }], 
+          lineStyle: { color: config.color, type: 'dashed', width: 3 } 
+        };
+      }
+      
+      series.push(serie);
+      legendData.push(rowName);
+    });
+  } else {
+    matrixData.rows.forEach(row => xAxisData.push(row.join(' / ')));
+    matrixData.valueFields.forEach((vf, vfIdx) => {
+      const config = { type: currentChartType, color: CHART_COLORS[vfIdx % CHART_COLORS.length], axis: 'left' };
+      const seriesData = matrixData.rows.map(row => matrixData.dataMap[row.join('|')]?.['']?.[vf] || 0);
+      const serie = { 
+        name: vf, 
+        type: config.type === 'area' ? 'line' : config.type, 
+        data: seriesData, 
+        yAxisIndex: config.axis === 'right' ? 1 : 0, 
+        itemStyle: { color: config.color }, 
+        lineStyle: { color: config.color, width: 2 }, 
+        areaStyle: config.type === 'area' ? { opacity: 0.3 } : undefined, 
+        smooth: true, 
+        label: { show: showLabel, fontSize: 10, position: 'top' } 
+      };
+      
+      if (showAverage) {
+        serie.markLine = { 
+          data: [{ type: 'average', name: '均值' }], 
+          lineStyle: { color: config.color, type: 'dashed', width: 3 } 
+        };
+      }
+      
+      series.push(serie);
+      legendData.push(vf);
+    });
+  }
+  
+  return {
+    title: { text: chartTitle, left: 'center' },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { data: legendData, show: showLegend, top: 30 },
+    grid: { left: '3%', right: '10%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: xAxisData, axisLabel: { rotate: 30 } },
+    yAxis: [
+      { type: 'value', position: 'left', axisLabel: { formatter: '{value}' } }, 
+      { type: 'value', position: 'right', show: seriesConfig.some(s => s.axis === 'right'), axisLabel: { formatter: '{value}' } }
+    ],
+    series
+  };
+}
+
+function exportChart() {
+  if (!chartInstance) return;
+  const url = chartInstance.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'chart_' + Date.now() + '.png';
+  a.click();
+  toast('✅ 图表已导出', 'success');
+}
+
+function showProgress(text, sub, percent) {
+  const container = document.getElementById('progressContainer');
+  const fill = document.getElementById('progressFill');
+  document.getElementById('progressText').textContent = text;
+  document.getElementById('progressSub').textContent = sub;
+  container.style.display = 'block';
+  fill.style.width = percent + '%';
+}
+
+function hideProgress() { document.getElementById('progressContainer').style.display = 'none'; }
+
+let filtersCollapsed = false;
+function toggleFiltersBar() {
+  filtersCollapsed = !filtersCollapsed;
+  const filtersList = document.getElementById('filtersList');
+  const toggleIcon = document.getElementById('filtersToggleIcon');
+  if (filtersCollapsed) {
+    filtersList.style.display = 'none';
+    toggleIcon.textContent = '▶';
+  } else {
+    filtersList.style.display = 'flex';
+    toggleIcon.textContent = '▼';
+  }
+}
+
+let matrixCollapsed = false;
+function toggleMatrixPanel() {
+  matrixCollapsed = !matrixCollapsed;
+  const matrixContent = document.getElementById('matrixContent');
+  const toggleIcon = document.getElementById('matrixToggleIcon');
+  if (matrixCollapsed) {
+    matrixContent.style.display = 'none';
+    toggleIcon.textContent = '▶';
+  } else {
+    matrixContent.style.display = 'flex';
+    toggleIcon.textContent = '▼';
+  }
+}
+
+function showSchemeModal() {
+  const modal = document.getElementById('schemeModal');
+  modal.classList.add('show');
+  renderSchemeList();
+}
+
+function closeSchemeModal() {
+  const modal = document.getElementById('schemeModal');
+  modal.classList.remove('show');
+}
+
+function getSchemes() {
+  const schemes = localStorage.getItem('pivotSchemes');
+  return schemes ? JSON.parse(schemes) : [];
+}
+
+function saveSchemes(schemes) {
+  localStorage.setItem('pivotSchemes', JSON.stringify(schemes));
+}
+
+function saveCurrentScheme() {
+  const schemeName = prompt('请输入方案名称:', '方案_' + Date.now());
+  if (!schemeName) return;
+  
+  const schemes = getSchemes();
+  schemes.push({
+    id: Date.now(),
+    name: schemeName,
+    rowFields: [...rowFields],
+    colFields: [...colFields],
+    valueFields: [...valueFields],
+    filters: JSON.parse(JSON.stringify(activeFilters))
+  });
+  
+  saveSchemes(schemes);
+  renderSchemeList();
+  toast('✅ 方案保存成功', 'success');
+}
+
+function renderSchemeList() {
+  const container = document.getElementById('schemeList');
+  const schemes = getSchemes();
+  
+  if (schemes.length === 0) {
+    container.innerHTML = '<div style="color:#9ca3af;text-align:center;padding:20px;">暂无保存的方案</div>';
+    return;
+  }
+  
+  container.innerHTML = schemes.map(scheme => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px;background:#f9fafb;">
+      <div style="flex:1;">
+        <div style="font-weight:bold;color:#374151;">${scheme.name}</div>
+        <div style="font-size:11px;color:#6b7280;margin-top:4px;">
+          行: ${scheme.rowFields.join(', ') || '无'} | 
+          列: ${scheme.colFields.join(', ') || '无'} | 
+          值: ${scheme.valueFields.join(', ') || '无'}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn-action" onclick="loadScheme(${scheme.id})" style="font-size:11px;padding:4px 8px;">读取</button>
+        <button class="btn-action" onclick="renameScheme(${scheme.id})" style="font-size:11px;padding:4px 8px;">改名</button>
+        <button class="btn-action" onclick="deleteScheme(${scheme.id})" style="font-size:11px;padding:4px 8px;color:#dc2626;border-color:#dc2626;">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function loadScheme(schemeId) {
+  const schemes = getSchemes();
+  const scheme = schemes.find(s => s.id === schemeId);
+  if (!scheme) {
+    toast('❌ 方案不存在', 'error');
+    return;
+  }
+  
+  rowFields = [...scheme.rowFields];
+  colFields = [...scheme.colFields];
+  valueFields = [...scheme.valueFields];
+  activeFilters = JSON.parse(JSON.stringify(scheme.filters));
+  
+  updateDropZones();
+  renderFiltersBar();
+  renderFieldsHorizontal();
+  
+  if (rowFields.length + colFields.length + valueFields.length > 0) {
+    refreshMatrix();
+  }
+  
+  closeSchemeModal();
+  toast('✅ 方案加载成功', 'success');
+}
+
+function renameScheme(schemeId) {
+  const schemes = getSchemes();
+  const schemeIndex = schemes.findIndex(s => s.id === schemeId);
+  if (schemeIndex === -1) {
+    toast('❌ 方案不存在', 'error');
+    return;
+  }
+  
+  const newName = prompt('请输入新的方案名称:', schemes[schemeIndex].name);
+  if (!newName) return;
+  
+  schemes[schemeIndex].name = newName;
+  saveSchemes(schemes);
+  renderSchemeList();
+  toast('✅ 方案改名成功', 'success');
+}
+
+function deleteScheme(schemeId) {
+  if (!confirm('确定要删除这个方案吗?')) return;
+  
+  const schemes = getSchemes();
+  const filtered = schemes.filter(s => s.id !== schemeId);
+  saveSchemes(filtered);
+  renderSchemeList();
+  toast('✅ 方案删除成功', 'success');
+}
+
+function toast(msg, type = 'info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = '';
+  if (type === 'success') t.classList.add('success');
+  if (type === 'error') t.classList.add('error');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+initApp();
+</script>
+</body>
+</html>

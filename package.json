@@ -1,0 +1,27 @@
+{
+  "name": "meituan-data-viz",
+  "version": "2.0.0",
+  "description": "美团智能透视分析工具 - 数据可视化平台",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node --max-old-space-size=2048 backend/server.js",
+    "dev": "nodemon backend/server.js",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "build": "cd frontend && npm run build",
+    "deploy": "npm run build && npm start"
+  },
+  "keywords": [
+    "data-analysis",
+    "pivot-table",
+    "visualization",
+    "business-intelligence"
+  ],
+  "author": "Meituan Data Team",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.3"
+  }
+}
